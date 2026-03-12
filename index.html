@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <!-- 加入 user-scalable=no 避免幼兒在手機/平板上連按時畫面意外放大 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>貪吃毛毛蟲的數學大冒險</title>
+    
+    <!-- 引入 Tailwind CSS 用於排版與樣式 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 React 核心庫 -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 引入 Babel 用於在瀏覽器中即時編譯 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body {
+            /* 避免長按選取文字影響遊戲體驗 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* 搖晃動畫設定 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-sky-100 font-sans touch-manipulation min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+
+        const GRID_SIZE = 10;
+        const INITIAL_SPEED = 600; 
+        const WIN_SCORE = 10; 
+
+        const DIRECTIONS = {
+            UP: { x: 0, y: -1 },
+            DOWN: { x: 0, y: 1 },
+            LEFT: { x: -1, y: 0 },
+            RIGHT: { x: 1, y: 0 }
+        };
+
+        // 自定義方向鍵圖示 (改用純文字符號，確保所有瀏覽器與手機都能100%正常顯示)
+        const IconUp = () => <span className="text-4xl font-black leading-none pb-1">▲</span>;
+        const IconDown = () => <span className="text-4xl font-black leading-none pt-1">▼</span>;
+        const IconLeft = () => <span className="text-4xl font-black leading-none pr-1">◀</span>;
+        const IconRight = () => <span className="text-4xl font-black leading-none pl-1">▶</span>;
+
+        function App() {
+            const [gameState, setGameState] = useState('menu'); 
+            const [gameMode, setGameMode] = useState(''); 
+            const [snake, setSnake] = useState([{ x: 5, y: 5 }]);
+            const [direction, setDirection] = useState(DIRECTIONS.RIGHT);
+            const directionRef = useRef(DIRECTIONS.RIGHT);
+            const [foods, setFoods] = useState([]);
+            const [question, setQuestion] = useState({ text: '', answer: 0 });
+            const [score, setScore] = useState(0);
+            const [message, setMessage] = useState('');
+            const [isWrong, setIsWrong] = useState(false);
+
+            const handleInput = useCallback((newDir) => {
+                const currentDir = directionRef.current;
+                if (
+                    (newDir.x !== 0 && currentDir.x !== 0) || 
+                    (newDir.y !== 0 && currentDir.y !== 0)
+                ) {
+                    return; 
+                }
+                directionRef.current = newDir;
+                setDirection(newDir);
+            }, []);
+
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    // 防止方向鍵導致畫面捲動
+                    if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) {
+                        e.preventDefault();
+                    }
+                    switch (e.key) {
+                        case 'ArrowUp': handleInput(DIRECTIONS.UP); break;
+                        case 'ArrowDown': handleInput(DIRECTIONS.DOWN); break;
+                        case 'ArrowLeft': handleInput(DIRECTIONS.LEFT); break;
+                        case 'ArrowRight': handleInput(DIRECTIONS.RIGHT); break;
+                        default: break;
+                    }
+                };
+                window.addEventListener('keydown', handleKeyDown, { passive: false });
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [handleInput]);
+
+            const generateLevel = useCallback((mode) => {
+                let qText = '';
+                let ans = 0;
+
+                if (mode === 'recognition') {
+                    ans = Math.floor(Math.random() * 100) + 1; 
+                    qText = `找出數字 ${ans}`;
+                } else if (mode === 'addition') {
+                    const a = Math.floor(Math.random() * 5) + 1; 
+                    const b = Math.floor(Math.random() * 5) + 1; 
+                    ans = a + b;
+                    qText = `${a} + ${b} = ?`;
+                } else if (mode === 'subtraction') {
+                    const a = Math.floor(Math.random() * 5) + 5; 
+                    const b = Math.floor(Math.random() * a) + 1; 
+                    ans = a - b;
+                    qText = `${a} - ${b} = ?`;
+                }
+
+                setQuestion({ text: qText, answer: ans });
+
+                let options = [ans];
+                while (options.length < 3) {
+                    let wrongAns;
+                    if (mode === 'recognition') {
+                        wrongAns = ans + Math.floor(Math.random() * 21) - 10; 
+                        if (wrongAns <= 0) wrongAns = Math.floor(Math.random() * 20) + 1;
+                        if (wrongAns > 100) wrongAns = 100 - Math.floor(Math.random() * 10);
+                    } else {
+                        wrongAns = ans + Math.floor(Math.random() * 5) - 2;
+                        if (wrongAns <= 0) wrongAns = ans + Math.floor(Math.random() * 3) + 1;
+                    }
+                    
+                    if (!options.includes(wrongAns)) {
+                        options.push(wrongAns);
+                    }
+                }
+                
+                options.sort(() => Math.random() - 0.5);
+
+                const newFoods = [];
+                options.forEach(opt => {
+                    let validPos = false;
+                    let pos = { x: 0, y: 0 };
+                    while (!validPos) {
+                        pos = {
+                            x: Math.floor(Math.random() * GRID_SIZE),
+                            y: Math.floor(Math.random() * GRID_SIZE)
+                        };
+                        const onSnake = snake.some(s => s.x === pos.x && s.y === pos.y);
+                        const onFood = newFoods.some(f => f.x === pos.x && f.y === pos.y);
+                        if (!onSnake && !onFood) {
+                            validPos = true;
+                        }
+                    }
+                    newFoods.push({ ...pos, value: opt, isCorrect: opt === ans });
+                });
+
+                setFoods(newFoods);
+                setMessage('');
+            }, [snake]);
+
+            useEffect(() => {
+                if (gameState !== 'playing') return;
+
+                const moveSnake = () => {
+                    setSnake(prevSnake => {
+                        const head = prevSnake[0];
+                        const currentDir = directionRef.current;
+                        
+                        let newX = (head.x + currentDir.x + GRID_SIZE) % GRID_SIZE;
+                        let newY = (head.y + currentDir.y + GRID_SIZE) % GRID_SIZE;
+                        const newHead = { x: newX, y: newY };
+
+                        const eatenFoodIndex = foods.findIndex(f => f.x === newHead.x && f.y === newHead.y);
+                        
+                        let newSnake = [newHead, ...prevSnake];
+
+                        if (eatenFoodIndex !== -1) {
+                            const eatenFood = foods[eatenFoodIndex];
+                            if (eatenFood.isCorrect) {
+                                const newScore = score + 1;
+                                setScore(newScore);
+                                setMessage('答對了！好棒喔！🌟');
+                                if (newScore >= WIN_SCORE) {
+                                    setGameState('won');
+                                } else {
+                                    setTimeout(() => generateLevel(gameMode), 500);
+                                }
+                                return newSnake; 
+                            } else {
+                                setMessage('哎呀！不對喔，再試試看！🤔');
+                                setIsWrong(true);
+                                setTimeout(() => setIsWrong(false), 800);
+                                newSnake.pop(); 
+                                return newSnake;
+                            }
+                        }
+
+                        newSnake.pop(); 
+                        return newSnake;
+                    });
+                };
+
+                const gameInterval = setInterval(moveSnake, INITIAL_SPEED);
+                return () => clearInterval(gameInterval);
+            }, [gameState, foods, gameMode, generateLevel, score]);
+
+            const startGame = (mode) => {
+                setGameMode(mode);
+                setGameState('playing');
+                setScore(0);
+                setSnake([{ x: 5, y: 5 }]);
+                directionRef.current = DIRECTIONS.RIGHT;
+                setDirection(DIRECTIONS.RIGHT);
+                generateLevel(mode);
+            };
+
+            const returnToMenu = () => {
+                setGameState('menu');
+            };
+
+            const renderGrid = () => {
+                const cells = [];
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        const isSnakeHead = snake[0].x === x && snake[0].y === y;
+                        const isSnakeBody = snake.some((s, i) => i !== 0 && s.x === x && s.y === y);
+                        const food = foods.find(f => f.x === x && f.y === y);
+
+                        cells.push(
+                            <div 
+                                key={`${x}-${y}`} 
+                                className={`w-full h-full flex items-center justify-center rounded-sm font-bold transition-all duration-200 aspect-square
+                                ${(x + y) % 2 === 0 ? 'bg-green-100' : 'bg-green-50'}
+                                ${isSnakeHead ? 'z-10 text-2xl sm:text-3xl transform scale-110' : ''}
+                                ${isSnakeBody ? 'z-10 text-xl sm:text-2xl' : ''}
+                                ${food ? 'z-10 transform hover:scale-105' : ''}
+                                `}
+                            >
+                                {isSnakeHead && '🐛'}
+                                {isSnakeBody && '🟢'}
+                                {food && (
+                                    <div className="relative flex items-center justify-center w-full h-full">
+                                        <span className="absolute text-2xl sm:text-3xl opacity-80">🍎</span>
+                                        <span className={`relative text-white drop-shadow-md z-10 font-black ${food.value >= 100 ? 'text-[10px] sm:text-xs' : food.value >= 10 ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>
+                                            {food.value}
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }
+                }
+                return cells;
+            };
+
+            return (
+                <div className="flex items-center justify-center min-h-screen p-4">
+                    <div className="max-w-md w-full bg-white rounded-3xl shadow-xl overflow-hidden border-4 border-sky-300 flex flex-col" style={{height: "90vh", maxHeight: "850px"}}>
+                        
+                        {/* 選單畫面 */}
+                        {gameState === 'menu' && (
+                            <div className="p-8 flex flex-col items-center text-center space-y-6 h-full justify-center overflow-y-auto">
+                                <div className="text-6xl animate-bounce mb-2">🐛🍎🌟</div>
+                                <h1 className="text-3xl font-extrabold text-sky-600 mb-6 drop-shadow-sm">
+                                    毛毛蟲數學<br/>大冒險
+                                </h1>
+                                
+                                <p className="text-gray-600 font-medium mb-4">請選擇想玩的遊戲：</p>
+                                
+                                <button 
+                                    onClick={() => startGame('recognition')}
+                                    className="w-full bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-3"
+                                >
+                                    <span className="text-2xl">⭐</span> 認識數字 (1-100)
+                                </button>
+                                
+                                <button 
+                                    onClick={() => startGame('addition')}
+                                    className="w-full bg-green-400 hover:bg-green-500 text-green-900 font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-3"
+                                >
+                                    <span className="text-2xl">▶️</span> 加法遊戲 (相加至10)
+                                </button>
+                                
+                                <button 
+                                    onClick={() => startGame('subtraction')}
+                                    className="w-full bg-pink-400 hover:bg-pink-500 text-pink-900 font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-3"
+                                >
+                                    <span className="text-2xl">▶️</span> 減法遊戲 (10以內)
+                                </button>
+                            </div>
+                        )}
+
+                        {/* 遊戲中畫面 */}
+                        {gameState === 'playing' && (
+                            <div className="flex flex-col h-full overflow-y-auto overflow-x-hidden">
+                                {/* 頂部資訊列 */}
+                                <div className="bg-sky-500 text-white p-4 flex justify-between items-center rounded-b-3xl shadow-md z-20 relative shrink-0">
+                                    <button onClick={returnToMenu} className="p-2 bg-sky-600 rounded-full hover:bg-sky-700 flex items-center justify-center w-12 h-12">
+                                        <span className="text-2xl">🏠</span>
+                                    </button>
+                                    <div className="text-center">
+                                        <div className="text-sm font-medium text-sky-100 mb-1">任務</div>
+                                        <div className={`text-3xl font-bold tracking-wider ${isWrong ? 'animate-pulse text-red-200' : ''}`}>
+                                            {question.text}
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col items-center w-12">
+                                        <div className="text-sm text-sky-100">進度</div>
+                                        <div className="text-xl font-bold">{score}/{WIN_SCORE}</div>
+                                    </div>
+                                </div>
+
+                                {/* 訊息提示區 */}
+                                <div className="h-12 flex items-center justify-center font-bold text-lg text-sky-700 shrink-0">
+                                    {message}
+                                </div>
+
+                                {/* 遊戲網格 */}
+                                <div className={`px-4 mx-auto w-full flex justify-center shrink-0 ${isWrong ? 'animate-shake' : ''}`}>
+                                    <div 
+                                        className="grid gap-[2px] bg-green-200 p-1.5 rounded-xl shadow-inner border-4 border-green-300 w-full max-w-[360px] aspect-square"
+                                        style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, minmax(0, 1fr))` }}
+                                    >
+                                        {renderGrid()}
+                                    </div>
+                                </div>
+
+                                {/* 虛擬方向鍵 */}
+                                <div className="p-4 bg-gray-50 rounded-t-3xl mt-auto shrink-0 border-t-2 border-gray-100 flex items-center justify-center">
+                                    <div className="grid grid-cols-3 gap-2 max-w-[240px] mx-auto w-full">
+                                        <div />
+                                        <button 
+                                            onClick={() => handleInput(DIRECTIONS.UP)}
+                                            className="bg-sky-100 hover:bg-sky-200 text-sky-600 p-3 sm:p-4 rounded-2xl shadow flex justify-center items-center active:bg-sky-300 transition"
+                                        >
+                                            <IconUp />
+                                        </button>
+                                        <div />
+                                        
+                                        <button 
+                                            onClick={() => handleInput(DIRECTIONS.LEFT)}
+                                            className="bg-sky-100 hover:bg-sky-200 text-sky-600 p-3 sm:p-4 rounded-2xl shadow flex justify-center items-center active:bg-sky-300 transition"
+                                        >
+                                            <IconLeft />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleInput(DIRECTIONS.DOWN)}
+                                            className="bg-sky-100 hover:bg-sky-200 text-sky-600 p-3 sm:p-4 rounded-2xl shadow flex justify-center items-center active:bg-sky-300 transition"
+                                        >
+                                            <IconDown />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleInput(DIRECTIONS.RIGHT)}
+                                            className="bg-sky-100 hover:bg-sky-200 text-sky-600 p-3 sm:p-4 rounded-2xl shadow flex justify-center items-center active:bg-sky-300 transition"
+                                        >
+                                            <IconRight />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 過關畫面 */}
+                        {gameState === 'won' && (
+                            <div className="p-8 flex flex-col items-center text-center space-y-6 h-full justify-center">
+                                <div className="text-8xl animate-bounce mb-4">👑</div>
+                                <h2 className="text-4xl font-extrabold text-yellow-500 drop-shadow-sm mb-2">
+                                    太棒了！
+                                </h2>
+                                <p className="text-xl text-gray-700 font-bold mb-6">
+                                    你成功完成了 {WIN_SCORE} 個任務！<br/>毛毛蟲吃得好飽喔！🐛
+                                </p>
+                                
+                                <button 
+                                    onClick={() => startGame(gameMode)}
+                                    className="w-full bg-sky-400 hover:bg-sky-500 text-white font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-2 mb-3"
+                                >
+                                    <span className="text-2xl">🔄</span> 再玩一次
+                                </button>
+                                <button 
+                                    onClick={returnToMenu}
+                                    className="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-2"
+                                >
+                                    <span className="text-2xl">🏠</span> 回到主選單
+                                </button>
+                            </div>
+                        )}
+
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
