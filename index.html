@@ -41,7 +41,7 @@
         const { useState, useEffect, useRef, useCallback } = React;
 
         const GRID_SIZE = 10;
-        const INITIAL_SPEED = 600; 
+        const INITIAL_SPEED = 350; // 加快速度，讓按鍵反應更直覺
         const WIN_SCORE = 10; 
 
         const DIRECTIONS = {
@@ -169,8 +169,21 @@
                         const head = prevSnake[0];
                         const currentDir = directionRef.current;
                         
-                        let newX = (head.x + currentDir.x + GRID_SIZE) % GRID_SIZE;
-                        let newY = (head.y + currentDir.y + GRID_SIZE) % GRID_SIZE;
+                        let newX = head.x + currentDir.x;
+                        let newY = head.y + currentDir.y;
+                        
+                        // 撞牆判定
+                        if (newX < 0 || newX >= GRID_SIZE || newY < 0 || newY >= GRID_SIZE) {
+                            setGameState('gameOver');
+                            return prevSnake; // 停止移動
+                        }
+
+                        // 撞到自己判定
+                        if (prevSnake.some(s => s.x === newX && s.y === newY)) {
+                            setGameState('gameOver');
+                            return prevSnake; // 停止移動
+                        }
+
                         const newHead = { x: newX, y: newY };
 
                         const eatenFoodIndex = foods.findIndex(f => f.x === newHead.x && f.y === newHead.y);
@@ -321,7 +334,7 @@
                                 {/* 遊戲網格 */}
                                 <div className={`px-4 mx-auto w-full flex justify-center shrink-0 ${isWrong ? 'animate-shake' : ''}`}>
                                     <div 
-                                        className="grid gap-[2px] bg-green-200 p-1.5 rounded-xl shadow-inner border-4 border-green-300 w-full max-w-[360px] aspect-square"
+                                        className="grid gap-[2px] bg-green-200 p-1.5 rounded-xl shadow-inner border-8 border-amber-700 w-full max-w-[360px] aspect-square"
                                         style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, minmax(0, 1fr))` }}
                                     >
                                         {renderGrid()}
@@ -379,6 +392,32 @@
                                     className="w-full bg-sky-400 hover:bg-sky-500 text-white font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-2 mb-3"
                                 >
                                     <span className="text-2xl">🔄</span> 再玩一次
+                                </button>
+                                <button 
+                                    onClick={returnToMenu}
+                                    className="w-full bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-2"
+                                >
+                                    <span className="text-2xl">🏠</span> 回到主選單
+                                </button>
+                            </div>
+                        )}
+
+                        {/* 失敗畫面 (撞牆) */}
+                        {gameState === 'gameOver' && (
+                            <div className="p-8 flex flex-col items-center text-center space-y-6 h-full justify-center">
+                                <div className="text-8xl mb-4 animate-shake">💥</div>
+                                <h2 className="text-4xl font-extrabold text-red-500 drop-shadow-sm mb-2">
+                                    哎呀！撞到了！
+                                </h2>
+                                <p className="text-xl text-gray-700 font-bold mb-6">
+                                    目前分數：{score} / {WIN_SCORE}
+                                </p>
+                                
+                                <button 
+                                    onClick={() => startGame(gameMode)}
+                                    className="w-full bg-sky-400 hover:bg-sky-500 text-white font-bold py-4 px-6 rounded-2xl text-xl shadow-md transition transform hover:scale-105 flex items-center justify-center gap-2 mb-3"
+                                >
+                                    <span className="text-2xl">🔄</span> 再試一次
                                 </button>
                                 <button 
                                     onClick={returnToMenu}
